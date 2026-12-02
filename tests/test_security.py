@@ -141,3 +141,53 @@ class SecurityControls(TestCase):
         self.assertEqual(self.client.get(self.document_url("download")).content, b"Current revision")
         blob_path(self.document.storage_id).write_bytes(previous)
         self.assertEqual(self.client.get(self.document_url("download")).status_code, 409)
+
+    def test_login_audit_and_throttle(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.client.logout()
+        username = "sample-login"
+        for _ in range(10):
+            response = self.client.post("/login/", {"username": username, "password": "invalid"})
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.post("/login/", {"username": username, "password": "invalid"}).status_code, 429)
+        event = verified_events()[-1]
+        self.assertEqual((event["outcome"], event["username"], event["source_ip"]),
+                         ("failed", username, "127.0.0.1"))
+
+    def test_admin_pages_require_staff_access(self):
+        for url in ("/accounts/", "/audit/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_upload_requires_csrf_token(self):
+        client = self.client_class(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        upload = SimpleUploadedFile("csrf-fixture.txt", b"Sample contents")
+        self.assertEqual(client.post(reverse("upload"), {"file": upload}).status_code, 403)
+
+    def test_staff_can_reset_and_deactivate_ordinary_account(self):
+        staff = self.client_class()
+        staff.force_login(self.administrator)
+        user_client = self.client_class()
+        user_client.force_login(self.recipient)
+        reset = reverse("account-reset", args=[self.recipient.pk])
+        deactivate = reverse("account-deactivate", args=[self.recipient.pk])
+        password = "Fixture-password-1938!"
+        form = {"new_password1": password, "new_password2": password}
+        self.assertEqual(user_client.post(reset, form).status_code, 403)
+        self.assertEqual(staff.post(reset, form).status_code, 302)
+        self.recipient.refresh_from_db()
+        self.assertTrue(self.recipient.check_password(password))
+        self.assertEqual(user_client.get(reverse("home")).status_code, 302)
+        user_client.force_login(self.recipient)
+        self.assertEqual(staff.post(deactivate).status_code, 302)
+        self.recipient.refresh_from_db()
+        self.assertFalse(self.recipient.is_active)
+        self.assertFalse(self.recipient.has_usable_password())
+        self.assertEqual(user_client.get(reverse("home")).status_code, 302)
+        self.assertEqual(staff.get(reverse("account-reset", args=[self.administrator.pk])).status_code, 404)
+        self.assertEqual([event["action"] for event in verified_events() if event["action"].startswith("account-")],
+                         ["account-password-reset", "account-deactivate"])

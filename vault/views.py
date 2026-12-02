@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import PurePath
 import uuid
 
@@ -5,13 +6,14 @@ from cryptography.exceptions import InvalidTag
 from django.contrib import messages
 from django.contrib.auth import get_user_model, views as auth_views
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import SetPasswordForm, UserCreationForm
 from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.dispatch import receiver
 from django.http import Http404, HttpResponse, HttpResponseForbidden
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST
@@ -27,7 +29,29 @@ def log_sign_in(sender, request, user, **kwargs):
 
 @receiver(user_login_failed)
 def log_failed_sign_in(sender, credentials, request, **kwargs):
-    audit("sign-in", outcome="failed")
+    username = str(credentials.get("username") or "")[:150]
+    source_ip = request.META.get("REMOTE_ADDR", "")[:64] if request else ""
+    audit("sign-in", outcome="failed", username=username, source_ip=source_ip)
+
+
+class ThrottledLoginView(auth_views.LoginView):
+    """Cap login submissions per peer for the single-process prototype."""
+
+    def post(self, request, *args, **kwargs):
+        peer = request.META.get("REMOTE_ADDR", "unknown")
+        cache_key = "vault-login:" + sha256(peer.encode()).hexdigest()
+        if cache.add(cache_key, 1, timeout=300):
+            attempts = 1
+        else:
+            try:
+                attempts = cache.incr(cache_key)
+            except ValueError:
+                cache.add(cache_key, 1, timeout=300)
+                attempts = 1
+        if attempts > 10:
+            return HttpResponse("Too many sign-in attempts. Try again shortly.", status=429,
+                                headers={"Retry-After": "300"})
+        return super().post(request, *args, **kwargs)
 
 
 @receiver(user_logged_out)
@@ -189,7 +213,38 @@ def accounts(request):
         audit("account-create", request.user.pk, recipient=user.pk)
         messages.success(request, f"Created account {user.username}.")
         return redirect("accounts")
-    return render(request, "vault.html", {"page": "accounts", "form": form})
+    users = get_user_model().objects.filter(is_staff=False, is_superuser=False).order_by("username")
+    return render(request, "vault.html", {"page": "accounts", "form": form, "managed_users": users})
+
+
+@login_required
+def reset_account_password(request, user_id):
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+    user = get_object_or_404(get_user_model(), pk=user_id, is_staff=False, is_superuser=False)
+    form = SetPasswordForm(user, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        audit("account-password-reset", request.user.pk, recipient=user.pk)
+        messages.success(request, f"Password reset for {user.username}.")
+        return redirect("accounts")
+    return render(request, "vault.html", {"page": "password", "form": form,
+                                         "password_heading": f"Reset password for {user.username}"})
+
+
+@login_required
+@require_POST
+def deactivate_account(request, user_id):
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+    user = get_object_or_404(get_user_model(), pk=user_id, is_staff=False, is_superuser=False)
+    if user.is_active:
+        user.is_active = False
+        user.set_unusable_password()
+        user.save(update_fields=["is_active", "password"])
+        audit("account-deactivate", request.user.pk, recipient=user.pk)
+        messages.success(request, f"Deactivated {user.username}.")
+    return redirect("accounts")
 
 
 @login_required
@@ -216,7 +271,10 @@ def audit_review(request):
 
 urlpatterns = [
     path("", home, name="home"),
-    path("login/", auth_views.LoginView.as_view(template_name="vault.html", extra_context={"page": "login"})),
+    path("login/", ThrottledLoginView.as_view(template_name="vault.html", extra_context={"page": "login"})),
+    path("password/change/", auth_views.PasswordChangeView.as_view(
+        template_name="vault.html", extra_context={"page": "password"}, success_url="/",
+    ), name="password-change"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("upload/", upload, name="upload"),
     path("documents/<uuid:document_id>/", detail, name="detail"),
@@ -226,5 +284,7 @@ urlpatterns = [
     path("documents/<uuid:document_id>/share/", share, name="share"),
     path("documents/<uuid:document_id>/revoke/<int:recipient>/", revoke, name="revoke"),
     path("accounts/", accounts, name="accounts"),
+    path("accounts/<int:user_id>/reset-password/", reset_account_password, name="account-reset"),
+    path("accounts/<int:user_id>/deactivate/", deactivate_account, name="account-deactivate"),
     path("audit/", audit_review, name="audit"),
 ]

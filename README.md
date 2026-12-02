@@ -4,7 +4,7 @@ A single-server academic prototype for CS3002 Information Security. Use sample d
 
 ## Windows setup
 
-Install Python 3.11 or later. Extract this archive, open PowerShell in the extracted folder that contains manage.py, and run:
+Install Python 3.11 or later. Clone the repository or extract the submission ZIP. Open PowerShell in the folder containing manage.py, and run:
 
     python -m venv .venv
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -64,3 +64,22 @@ New and replaced files are authenticated against their document ID and current
 storage ID. An earlier encrypted blob fails verification if placed in the
 current storage slot. Run migrate when upgrading. Existing files remain
 readable in their original format and gain revision binding when replaced.
+
+
+## Account and audit safeguards
+
+The local prototype accepts up to 10 login submissions per connecting IP in
+five minutes. The limit is stored in memory and resets when the process
+restarts. A multi-worker deployment needs a shared cache and a trusted proxy
+configuration. Failed sign-ins record the attempted username and connecting IP
+in the administrator-only audit view. Sessions expire after one hour.
+
+Signed-in users can change their own password. On the Accounts page, staff can
+reset passwords and deactivate ordinary accounts. A reset invalidates prior
+sessions. Deactivation disables sign-in and clears the account's usable password.
+Staff and superuser accounts are managed by a server operator.
+
+Key files are created with owner-only permissions where POSIX modes apply.
+On Windows, restrict the directory with NTFS permissions. Existing files keep
+their existing permissions. Use SDMS_KEYS to put keys outside the project
+folder when deploying.

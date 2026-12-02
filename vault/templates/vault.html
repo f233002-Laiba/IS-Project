@@ -23,6 +23,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;bo
 <a href="{% url 'home' %}">Documents</a>
 {% if user.is_staff %}<a href="{% url 'accounts' %}">Accounts</a><a href="{% url 'audit' %}">Audit</a>{% endif %}
 <span>{{ user.username }}</span>
+<a href="{% url 'password-change' %}">Change password</a>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>
 {% endif %}
 </header>
@@ -62,8 +63,21 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;bo
 <section><h2>Delete document</h2><form method="post" action="{% url 'delete' document.id %}" onsubmit="return confirm('Delete this document?')">
 {% csrf_token %}<button>Delete document</button></form></section>
 {% endif %}
+{% elif page == "password" %}
+<h1>{{ password_heading|default:"Change password" }}</h1>
+<section><form method="post">{% csrf_token %}{{ form.as_p }}<button>Save password</button></form></section>
 {% elif page == "accounts" %}
 <h1>Create a user account</h1><section><form method="post">{% csrf_token %}{{ form.as_p }}<button>Create account</button></form></section>
+<section><h2>Manage user accounts</h2>
+<ul>{% for account in managed_users %}<li>{{ account.username }}
+{% if account.is_active %}
+<a href="{% url 'account-reset' account.pk %}">Reset password</a>
+<form class="inline" method="post" action="{% url 'account-deactivate' account.pk %}"
+onsubmit="return confirm('Deactivate this account and end access?')">
+{% csrf_token %}<button>Deactivate</button></form>
+{% else %}(Inactive){% endif %}
+</li>{% empty %}<li>No ordinary user accounts.</li>{% endfor %}</ul>
+</section>
 {% elif page == "audit" %}
 <h1>Audit trail</h1><section><form method="get">
 <label>Actor ID <input name="actor" value="{{ request.GET.actor }}"></label>
@@ -72,7 +86,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;bo
 <label>UTC date/time prefix <input name="utc" value="{{ request.GET.utc }}" placeholder="2026-11-27"></label>
 <button>Filter</button></form></section>
 <section><table><thead><tr><th>UTC</th><th>Actor</th><th>Action</th><th>Document</th><th>Recipient</th><th>Outcome</th></tr></thead>
-<tbody>{% for event in events %}<tr><td>{{ event.utc }}</td><td>{{ event.actor|default_if_none:"—" }}</td><td>{{ event.action }}</td><td>{{ event.document|default_if_none:"—" }}</td><td>{{ event.recipient|default_if_none:"—" }}</td><td>{{ event.outcome }}</td></tr>
+<tbody>{% for event in events %}<tr><td>{{ event.utc }}</td><td>{{ event.actor|default_if_none:"—" }}</td><td>{{ event.action }}</td><td>{{ event.document|default_if_none:"—" }}</td><td>{{ event.recipient|default_if_none:"—" }}</td><td>{{ event.outcome }}{% if event.username %}<br>{{ event.username }}{% endif %}{% if event.source_ip %}<br>{{ event.source_ip }}{% endif %}</td></tr>
 {% empty %}<tr><td colspan="6">No matching records.</td></tr>{% endfor %}</tbody></table></section>
 {% endif %}
 </main>

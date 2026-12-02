@@ -1,19 +1,16 @@
-Found 8 test(s).
+Found 12 test(s).
 Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
 
 Operations to perform:
   Synchronize unmigrated apps: messages, staticfiles
-  Apply all migrations: admin, auth, contenttypes, sessions, vault
+  Apply all migrations: auth, contenttypes, sessions, vault
 Synchronizing apps without migrations:
   Creating tables...
     Running deferred SQL...
 Running migrations:
   Applying contenttypes.0001_initial... OK
-  Applying auth.0001_initial... OK
-  Applying admin.0001_initial... OK
-  Applying admin.0002_logentry_remove_auto_add... OK
-  Applying admin.0003_logentry_add_action_flag_choices... OK
   Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
   Applying auth.0002_alter_permission_name_max_length... OK
   Applying auth.0003_alter_user_email_max_length... OK
   Applying auth.0004_alter_user_username_opts... OK
@@ -36,10 +33,14 @@ test_04_corrupt_document_fixture_is_rejected (tests.test_security.SecurityContro
 test_05_viewer_cannot_replace_or_delete_editor_can_replace (tests.test_security.SecurityControls.test_05_viewer_cannot_replace_or_delete_editor_can_replace) ... ok
 test_06_revocation_blocks_next_download_in_same_session (tests.test_security.SecurityControls.test_06_revocation_blocks_next_download_in_same_session) ... ok
 test_07_audit_verifier_rejects_modified_and_missing_checkpoint_records (tests.test_security.SecurityControls.test_07_audit_verifier_rejects_modified_and_missing_checkpoint_records) ... ok
+test_admin_pages_require_staff_access (tests.test_security.SecurityControls.test_admin_pages_require_staff_access) ... ok
 test_current_storage_id_authenticates_current_revision (tests.test_security.SecurityControls.test_current_storage_id_authenticates_current_revision) ... ok
+test_login_audit_and_throttle (tests.test_security.SecurityControls.test_login_audit_and_throttle) ... ok
+test_staff_can_reset_and_deactivate_ordinary_account (tests.test_security.SecurityControls.test_staff_can_reset_and_deactivate_ordinary_account) ... ok
+test_upload_requires_csrf_token (tests.test_security.SecurityControls.test_upload_requires_csrf_token) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 2.602s
+Ran 12 tests in 14.587s
 
 OK
 Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...

@@ -58,11 +58,12 @@ def event_tag(sequence, payload, previous):
     return hmac.new(key("audit.key"), message, hashlib.sha256).hexdigest()
 
 
-def audit(action, actor=None, document=None, outcome="success", recipient=None):
+def audit(action, actor=None, document=None, outcome="success", recipient=None, *, username=None, source_ip=None):
     payload = json.dumps({
         "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "actor": actor, "action": action, "document": str(document) if document else None,
         "outcome": outcome, "recipient": recipient,
+        "username": username, "source_ip": source_ip,
     }, sort_keys=True, separators=(",", ":"))
     with closing(audit_connection()) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")

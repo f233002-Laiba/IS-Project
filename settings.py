@@ -11,7 +11,7 @@ DEBUG = False
 ALLOWED_HOSTS = os.environ.get("SDMS_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
 ROOT_URLCONF = "vault.views"
 INSTALLED_APPS = [
-    "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
+    "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "vault",
 ]
@@ -47,6 +47,7 @@ LOGOUT_REDIRECT_URL = "/login/"
 SESSION_COOKIE_SECURE = HTTPS
 CSRF_COOKIE_SECURE = HTTPS
 SECURE_SSL_REDIRECT = HTTPS
+SESSION_COOKIE_AGE = 60 * 60
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.MemoryFileUploadHandler"]
