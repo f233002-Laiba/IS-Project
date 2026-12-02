@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure Document Management</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;background:#f1f5f4;color:#192b2a;margin:0}
+main{max-width:900px;margin:2rem auto;padding:0 1.25rem}
+header{background:#153d39;color:white;padding:1rem max(1.25rem,calc((100vw - 900px)/2));display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+header a{color:white}header form{margin:0}a{color:#17635a}
+section{background:white;border:1px solid #d3e2df;padding:1.25rem;border-radius:.65rem;margin:1rem 0;overflow:auto}
+label{font-weight:600}input,select,button{font:inherit;padding:.35rem;margin:.2rem}
+button{background:#17635a;color:white;border:0;border-radius:.3rem;padding:.4rem .8rem;cursor:pointer}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem;border-bottom:1px solid #d3e2df;overflow-wrap:anywhere}
+.feedback,.errorlist{color:#982e26}.inline{display:inline}.muted{color:#4b6663}
+</style>
+</head>
+<body>
+<header>
+<strong>Secure Document Management</strong>
+{% if user.is_authenticated %}
+<a href="{% url 'home' %}">Documents</a>
+{% if user.is_staff %}<a href="{% url 'accounts' %}">Accounts</a><a href="{% url 'audit' %}">Audit</a>{% endif %}
+<span>{{ user.username }}</span>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>
+{% endif %}
+</header>
+<main>
+{% for message in messages %}<p class="feedback" role="status">{{ message }}</p>{% endfor %}
+{% if page == "login" %}
+<h1>Sign in</h1>
+<section><form method="post">{% csrf_token %}{{ form.as_p }}
+<input type="hidden" name="next" value="{{ next }}"><button>Sign in</button></form></section>
+{% elif page == "home" %}
+<h1>Documents</h1>
+<section><h2>Upload a document</h2>
+<form action="{% url 'upload' %}" method="post" enctype="multipart/form-data">
+{% csrf_token %}<label for="upload">File (up to 5 MiB)</label><input type="file" id="upload" name="file" required><button>Upload</button>
+</form></section>
+<section><h2>Available documents</h2>
+<ul>{% for item in documents %}
+<li><a href="{% url 'detail' item.id %}">{{ item.filename }}</a> <span class="muted">({% if item.owner_id == user.pk %}Owned{% else %}Shared{% endif %})</span></li>
+{% empty %}<li>No documents available.</li>{% endfor %}</ul></section>
+{% elif page == "detail" %}
+<h1>{{ document.filename }}</h1>
+<section><p>{{ document.size }} bytes · Modified {{ document.modified|date:"Y-m-d H:i" }} UTC</p>
+<a href="{% url 'download' document.id %}">Download document</a></section>
+{% if can_edit %}
+<section><h2>Replace contents</h2><form action="{% url 'replace' document.id %}" method="post" enctype="multipart/form-data">
+{% csrf_token %}<label for="replacement">Replacement file</label><input type="file" id="replacement" name="file" required><button>Replace</button>
+</form></section>{% endif %}
+{% if is_owner %}
+<section><h2>Sharing</h2>
+<form action="{% url 'share' document.id %}" method="post">{% csrf_token %}
+<label for="recipient">Recipient username</label><input id="recipient" name="username" maxlength="150" required>
+<label for="role">Role</label><select id="role" name="role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select><button>Save access</button>
+</form>
+<ul>{% for grant in grants %}<li>{{ grant.user.username }} ({{ grant.get_role_display }})
+<form class="inline" action="{% url 'revoke' document.id grant.user_id %}" method="post">{% csrf_token %}<button>Revoke access</button></form></li>
+{% empty %}<li>This document has no sharing grants.</li>{% endfor %}</ul></section>
+<section><h2>Delete document</h2><form method="post" action="{% url 'delete' document.id %}" onsubmit="return confirm('Delete this document?')">
+{% csrf_token %}<button>Delete document</button></form></section>
+{% endif %}
+{% elif page == "accounts" %}
+<h1>Create a user account</h1><section><form method="post">{% csrf_token %}{{ form.as_p }}<button>Create account</button></form></section>
+{% elif page == "audit" %}
+<h1>Audit trail</h1><section><form method="get">
+<label>Actor ID <input name="actor" value="{{ request.GET.actor }}"></label>
+<label>Document ID <input name="document" value="{{ request.GET.document }}"></label>
+<label>Outcome <input name="outcome" value="{{ request.GET.outcome }}"></label>
+<label>UTC date/time prefix <input name="utc" value="{{ request.GET.utc }}" placeholder="2026-11-27"></label>
+<button>Filter</button></form></section>
+<section><table><thead><tr><th>UTC</th><th>Actor</th><th>Action</th><th>Document</th><th>Recipient</th><th>Outcome</th></tr></thead>
+<tbody>{% for event in events %}<tr><td>{{ event.utc }}</td><td>{{ event.actor|default_if_none:"—" }}</td><td>{{ event.action }}</td><td>{{ event.document|default_if_none:"—" }}</td><td>{{ event.recipient|default_if_none:"—" }}</td><td>{{ event.outcome }}</td></tr>
+{% empty %}<tr><td colspan="6">No matching records.</td></tr>{% endfor %}</tbody></table></section>
+{% endif %}
+</main>
+</body>
+</html>
